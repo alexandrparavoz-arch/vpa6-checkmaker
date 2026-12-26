@@ -1,0 +1,12 @@
+# PDF-чек-мейкер — зависимости
+#
+# Сам скрипт pdf_generator.py работает только на стандартной библиотеке Python.
+# weasyprint — дополнительный (предпочтительный) движок печати HTML -> PDF.
+#
+#   pip install -r requirements.txt
+#
+# ВАЖНО (Windows): WeasyPrint требует GTK3 Runtime.
+# Скачать: https://github.com/tschoonj/GTK-for-Windows-Runtime-Environment-Installer/releases
+# (файл gtk3-runtime-3.24.31-2022-01-04-to-win64.exe) -> запустить -> Next.
+# Если GTK3 не установлен, скрипт сам переключится на headless Chrome/Edge.
+weasyprint>=61.0

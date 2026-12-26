@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Счёт {{ invoice_id }} — {{ customer_name }}</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm; }
+  @font-face {
+    font-family: 'Roboto';
+    src: url('fonts/Roboto.ttf') format('truetype');
+    font-weight: 100 900;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Roboto', Arial, 'Segoe UI', sans-serif;
+    font-size: 12px;
+    color: #16181d;
+    margin: 0;
+    line-height: 1.45;
+  }
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #16181d;
+    padding-bottom: 12px;
+  }
+  .company h1 { font-size: 19px; margin: 0 0 6px; letter-spacing: 0.2px; }
+  .company div { color: #4a4f5a; }
+  .meta { text-align: right; }
+  .meta div { margin: 3px 0; }
+  .meta .title { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+  .meta .label { color: #4a4f5a; }
+  h2 { font-size: 14px; margin: 20px 0 8px; text-transform: uppercase; letter-spacing: 0.6px; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th, td {
+    border: 1px solid #454a54;
+    padding: 7px 8px;
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-wrap: break-word;
+  }
+  th { background: #eef0f4; text-align: center; font-weight: 700; }
+  td.num { text-align: center; white-space: nowrap; }
+  td.money { text-align: right; }
+  .totals { width: 46%; margin: 14px 0 0 auto; }
+  .totals td { padding: 7px 8px; }
+  .totals .label { color: #4a4f5a; }
+  .totals .value { text-align: right; font-weight: 700; }
+  .totals .grand td { background: #eef0f4; font-size: 13px; }
+  .foot {
+    margin-top: 26px;
+    padding-top: 10px;
+    border-top: 1px solid #b6bac4;
+    color: #5a5f6a;
+    font-size: 10px;
+  }
+</style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="company">
+      <h1>{{ company }}</h1>
+      <div>ИНН {{ inn }}</div>
+      <div>{{ address }}</div>
+    </div>
+    <div class="meta">
+      <div class="title">Счёт № {{ invoice_id }}</div>
+      <div><span class="label">Дата:</span> {{ date }}</div>
+      <div><span class="label">Клиент:</span> {{ customer_name }}</div>
+    </div>
+  </div>
+
+  <h2>Позиции по счёту</h2>
+  <table>
+    <colgroup>
+      <col style="width: 7%"><col style="width: 41%"><col style="width: 17%">
+      <col style="width: 12%"><col style="width: 23%">
+    </colgroup>
+    <thead>
+      <tr>
+        <th>№</th>
+        <th>Товар / услуга</th>
+        <th>Цена, руб.</th>
+        <th>Кол-во</th>
+        <th>Сумма, руб.</th>
+      </tr>
+    </thead>
+    <tbody>
+{{#items}}
+      <tr>
+        <td class="num">{{index}}</td>
+        <td>{{product}}</td>
+        <td class="money">{{price}}</td>
+        <td class="num">{{qty}}</td>
+        <td class="money">{{sum}}</td>
+      </tr>
+{{/items}}
+    </tbody>
+  </table>
+
+  <table class="totals">
+    <tr>
+      <td class="label">Позиций:</td>
+      <td class="value">{{items_count}}</td>
+    </tr>
+    <tr>
+      <td class="label">Способ оплаты:</td>
+      <td class="value">{{payment_method}}</td>
+    </tr>
+    <tr class="grand">
+      <td class="label">Итого к оплате:</td>
+      <td class="value">{{total}} руб.</td>
+    </tr>
+  </table>
+
+  <div class="foot">{{ footer_note }}</div>
+
+</body>
+</html>
