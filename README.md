@@ -10,10 +10,11 @@ CLI-инструмент на Python, который превращает дан
 
 1. Берёт файлы с данными из `./data` (CSV или JSON) и HTML-шаблоны из `./templates`.
 2. Подставляет данные в шаблон: `{{ product }}`, `{{ price }}`, `{{ qty }}`
-   и повторяемый блок позиций `{{#items}}...{{/items}}`.
+   и повторяемый блок позиций `{{#items}}...{{/items}}`. Значения экранируются как HTML.
 3. Печатает HTML в PDF (WeasyPrint, а при его отсутствии — headless Chrome/Edge).
 4. Складывает PDF в `./output` и **сразу открывает** файл в системной программе просмотра.
 5. Считает сумму по каждой позиции и итог по счёту.
+6. Для CSV по умолчанию делает отдельный PDF на каждую строку (флаг `--no-per-item` оставляет только общий счёт).
 
 ## Структура проекта
 
@@ -73,11 +74,14 @@ Chrome/Edge. Если хотите именно WeasyPrint:
 # интерактивное меню: выбрать файл данных и шаблон
 python pdf_generator.py
 
-# без меню, явными аргументами
+# без меню, явными аргументами (для CSV: общий счёт + PDF на каждую строку)
 python pdf_generator.py --data data/products.csv --template templates/invoice.html
 
-# дополнительно: отдельный PDF на каждую позицию
-python pdf_generator.py --data data/products.csv --template templates/invoice.html --per-item
+# только общий счёт по CSV, без PDF на каждую строку
+python pdf_generator.py --data data/products.csv --template templates/invoice.html --no-per-item
+
+# JSON по умолчанию даёт общий счёт; --per-item добавляет PDF на каждую позицию
+python pdf_generator.py --data data/orders.json --template templates/invoice.html --per-item
 
 # JSON с деталями счёта и позициями
 python pdf_generator.py --data data/orders.json --template templates/invoice.html
@@ -95,11 +99,12 @@ python pdf_generator.py --engine chrome ...
 
 | Флаг | Назначение |
 |---|---|
-| `--data` | файл с данными (CSV или JSON) |
-| `--template` | HTML-шаблон |
+| `--data` | файл с данными (CSV или JSON); путь от папки проекта или абсолютный |
+| `--template` | HTML-шаблон; путь от папки проекта или абсолютный |
 | `--details` | отдельный JSON с деталями счёта |
 | `--output-dir` | куда складывать PDF (по умолчанию `./output`) |
-| `--per-item` | дополнительно создать PDF на каждую позицию |
+| `--per-item` | дополнительно создать PDF на каждую позицию (для CSV включено по умолчанию) |
+| `--no-per-item` | для CSV: только общий счёт, без PDF на каждую строку |
 | `--no-open` | не открывать PDF после генерации |
 | `--engine` | `auto` (по умолчанию), `weasyprint`, `chrome` |
 | `--list` | показать доступные файлы и выйти |
@@ -154,6 +159,12 @@ product,price,qty
 ```
 
 Цена принимается и как `4990`, и как `"4 990,00"`.
+
+## Меню
+
+В меню «файл с данными» показываются только CSV и JSON с массивом `items`.
+`invoice_details.json` там не показывается: он подставляется автоматически для CSV
+или задаётся отдельно через `--details`.
 
 ## Обработка ошибок
 

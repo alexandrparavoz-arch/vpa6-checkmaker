@@ -28,6 +28,7 @@ PDF-чек-мейкер (VPa06) — CLI-инструмент для генера
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import json
 import os
 import re
@@ -37,7 +38,6 @@ import sys
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -218,10 +218,14 @@ def build_context(details: dict, items: list[dict]) -> dict:
 # --------------------------------------------------------------------------
 
 def fill_placeholders(text: str, values: dict) -> str:
-    """Заменяет {{ ключ }} на значения; неизвестные ключи оставляет как есть."""
+    """Заменяет {{ ключ }} на значения; неизвестные ключи оставляет как есть.
+
+    Значения экранируются как HTML, чтобы символы <, >, & и кавычки
+    в данных выводились как текст, а не ломали разметку.
+    """
     def replace(match: re.Match) -> str:
         key = match.group(1)
-        return str(values[key]) if key in values else match.group(0)
+        return html_lib.escape(str(values[key]), quote=True) if key in values else match.group(0)
     return PLACEHOLDER_RE.sub(replace, text)
 
 
@@ -249,8 +253,9 @@ def render_html(template: str, context: dict, items: list[dict]) -> tuple[str, l
     if leftover:
         warnings.append("неизвестные плейсхолдеры: " + ", ".join(leftover))
 
-    # абсолютный путь к шрифту — иначе headless-браузер не найдёт fonts/
-    fonts_url = "file:///" + quote(BASE_DIR.as_posix())
+    # абсолютный file:/// путь к шрифту — иначе движок печати не найдёт fonts/
+    # (Path.as_uri() оставляет двоеточие в букве диска и кодирует пробелы)
+    fonts_url = BASE_DIR.as_uri()
     html = html.replace("url('fonts/", f"url('{fonts_url}/fonts/")
     return html, warnings
 
@@ -340,8 +345,8 @@ def pick_engine(engine: str) -> str:
     try:
         import weasyprint  # noqa: F401
         _ENGINE_CACHE["resolved"] = "weasyprint"
-    except ImportError:
-        print("  ! WeasyPrint не установлен (pip install weasyprint).")
+    except Exception as exc:  # noqa: BLE001 — нет пакета или не хватает GTK3 Runtime
+        print(f"  ! WeasyPrint не готов: {exc}")
         print("  → печатаю через headless Chrome/Edge")
         _ENGINE_CACHE["resolved"] = "chrome"
     return _ENGINE_CACHE["resolved"]
@@ -503,6 +508,27 @@ def choose_file(files: list[Path], title: str) -> Path | None:
         print("  Нет такого номера, попробуйте ещё раз.")
 
 
+def usable_data_files(data_files: list[Path]) -> list[Path]:
+    """Оставляет файлы, из которых можно собрать позиции.
+
+    JSON только с деталями счёта (без items) в меню не показываем:
+    он подставляется автоматически или через --details.
+    """
+    result = []
+    for path in data_files:
+        if path.suffix.lower() == ".csv":
+            result.append(path)
+            continue
+        try:
+            payload = read_json_data(path)
+        except CheckmakerError:
+            result.append(path)
+            continue
+        if payload.get("items"):
+            result.append(path)
+    return result
+
+
 def interactive_mode(data_files: list[Path], templates: list[Path]) -> tuple[Path, Path] | None:
     """Меню выбора файла данных и шаблона."""
     print("\n  Шаг 1/2 — файл с данными")
@@ -540,11 +566,14 @@ def run(argv: list[str] | None = None) -> int:
         description="PDF-чек-мейкер: CSV/JSON + HTML-шаблон -> PDF.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--data", help="файл с данными (CSV или JSON) из ./data")
-    parser.add_argument("--template", help="HTML-шаблон из ./templates")
+    parser.add_argument("--data", help="файл с данными (CSV или JSON); путь от папки проекта или абсолютный")
+    parser.add_argument("--template", help="HTML-шаблон; путь от папки проекта или абсолютный")
     parser.add_argument("--details", help="JSON с деталями счёта (номер, дата, клиент)")
     parser.add_argument("--output-dir", default=str(OUTPUT_DIR), help="куда складывать PDF")
-    parser.add_argument("--per-item", action="store_true", help="дополнительно: PDF на каждую позицию")
+    parser.add_argument("--per-item", action="store_true",
+                        help="дополнительно: PDF на каждую позицию (для CSV включено по умолчанию)")
+    parser.add_argument("--no-per-item", action="store_true",
+                        help="для CSV: только общий счёт, без PDF на каждую строку")
     parser.add_argument("--no-open", action="store_true", help="не открывать PDF после генерации")
     parser.add_argument("--engine", choices=("auto", "weasyprint", "chrome"), default="auto",
                         help="движок печати: auto (по умолчанию), weasyprint или chrome")
@@ -559,7 +588,7 @@ def run(argv: list[str] | None = None) -> int:
         print_listing()
         return 0
 
-    data_files = find_files(DATA_DIR, (".csv", ".json"))
+    data_files = usable_data_files(find_files(DATA_DIR, (".csv", ".json")))
     templates = find_files(TEMPLATES_DIR, (".html", ".htm"))
 
     data_file = Path(args.data) if args.data else None
@@ -593,12 +622,16 @@ def run(argv: list[str] | None = None) -> int:
     print(f"  Шаблон:  {template_file.name}")
     print("\n  Генерирую PDF...")
 
+    # CSV по заданию: отдельный PDF на каждую строку (если не указан --no-per-item).
+    use_per_item = args.per_item or (
+        data_file.suffix.lower() == ".csv" and not args.no_per_item
+    )
     created = build_documents(
         data_file=data_file,
         template_file=template_file,
         output_dir=output_dir,
         details_arg=args.details,
-        per_item=args.per_item,
+        per_item=use_per_item,
         engine=args.engine,
         auto_open=not args.no_open,
     )
